@@ -120,3 +120,26 @@ def test_global_task_list_includes_project_name():
     assert rows[0].project_name == "P"
     assert rows[0].assignee == "自动流水线"
     assert rows[0].priority == "low"
+
+
+def test_public_import_task_list_backfills_progress_from_published_count():
+    session = _session()
+    session.add(Project(id="project", name="P"))
+    session.add(
+        Task(
+            id="task",
+            project_id="project",
+            task_type=TaskType.PUBLIC_IMPORT,
+            status="completed",
+            progress=0,
+            total=0,
+            result={"import_id": "imp", "published": 128, "state": "review", "review_samples": 50},
+        )
+    )
+    session.commit()
+
+    rows = list_all_tasks(session)
+
+    assert len(rows) == 1
+    assert rows[0].progress == 128
+    assert rows[0].total == 128

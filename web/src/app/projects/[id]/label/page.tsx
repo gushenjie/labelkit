@@ -171,7 +171,7 @@ export default function LabelPage() {
             canGoReview ? (
               <WorkflowNextButton href={`/projects/${id}/review`} label="标注复核" />
             ) : canGoTrain ? (
-              <WorkflowNextButton href={`/projects/${id}/train`} label="训练或导出" />
+              <WorkflowNextButton href={`/projects/${id}/train`} label="训练模型" />
             ) : (
               <WorkflowNextButton
                 label="标注复核"
@@ -255,7 +255,7 @@ export default function LabelPage() {
               <p className="text-sm text-[#17343A]/60 mb-8 max-w-md">
                 {pendingReviewCount > 0
                   ? `${processedCount} 张素材已有初始标注，其中 ${pendingReviewCount} 张等待人工核对，请前往复核。`
-                  : `${processedCount} 张素材已有标注结果，当前结果已通过审查，可以继续训练或导出。`}
+                  : `${processedCount} 张素材已有标注结果，当前结果已通过审查，可以继续训练模型。`}
               </p>
               {pendingReviewCount > 0 ? (
                 <button type="button" className="bg-[#10A88F] text-white px-8 py-3.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#078D82] shadow-sm shadow-[#10A88F]/20 transition-colors" onClick={() => goReview()}>
@@ -263,7 +263,7 @@ export default function LabelPage() {
                 </button>
               ) : (
                 <Link href={`/projects/${id}/train`} className="bg-[#10A88F] text-white px-8 py-3.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#078D82] shadow-sm shadow-[#10A88F]/20 transition-colors">
-                  训练或导出 <Icon name="chevron-right" size={16} />
+                  训练模型 <Icon name="chevron-right" size={16} />
                 </Link>
               )}
             </div>

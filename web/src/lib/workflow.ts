@@ -25,13 +25,13 @@ export const WORKFLOW_STEPS: ReadonlyArray<{
     slug: "review",
     label: "标注复核",
     description: "确认、修正与剔除异常",
-    pageDescription: "逐张确认机器标注结果，修正漏检误检，通过后进入训练或导出。",
+    pageDescription: "逐张确认机器标注结果，修正漏检误检，通过后进入训练模型。",
   },
   {
     slug: "train",
-    label: "训练或导出",
-    description: "训练模型或导出数据集",
-    pageDescription: "用已确认标注训练 YOLO 模型，或导出标准数据集供下游使用。",
+    label: "训练模型",
+    description: "用已确认标注训练 YOLO 模型",
+    pageDescription: "用已确认标注训练 YOLO 模型，训练产物会出现在模型中心。",
   },
 ];
 
@@ -148,7 +148,7 @@ export function computeContinueAction(
     return {
       step: "train",
       label: "查看训练",
-      description: `已有 ${modelCount} 个训练版本，可继续训练或导出`,
+      description: `已有 ${modelCount} 个训练版本，可继续训练`,
       href: `/projects/${projectId}/train`,
       primary: true,
     };
@@ -158,7 +158,7 @@ export function computeContinueAction(
     return {
       step: "train",
       label: "开始训练",
-      description: `${trainable} 张已就绪，可以训练或导出`,
+      description: `${trainable} 张已就绪，可以开始训练`,
       href: `/projects/${projectId}/train`,
       count: trainable,
       primary: true,
@@ -169,7 +169,7 @@ export function computeContinueAction(
     return {
       step: "train",
       label: "开始训练",
-      description: `${confirmed} 张已确认，可以训练或导出`,
+      description: `${confirmed} 张已确认，可以开始训练`,
       href: `/projects/${projectId}/train`,
       count: confirmed,
       primary: true,

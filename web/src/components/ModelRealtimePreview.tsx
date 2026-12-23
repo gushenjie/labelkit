@@ -26,8 +26,12 @@ const STATUS_COPY: Record<ModelPreviewStatus, { label: string; detail: string }>
   FAILED: { label: "预览失败", detail: "连接或推理未能继续" },
 };
 
+/** 模型实时预览默认摄像头地址 */
+const DEFAULT_RTSP_URL =
+  "rtsp://admin:warom7062@222.222.66.66:554/h264/ch1/main/av_stream";
+
 const DEFAULT_PREFS: PreviewPrefs = {
-  rtspUrl: "",
+  rtspUrl: DEFAULT_RTSP_URL,
   confidenceThreshold: 0.25,
 };
 
@@ -42,8 +46,10 @@ function loadPreviewPrefs(projectId: string, modelId: string): PreviewPrefs {
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<PreviewPrefs>;
     const confidence = Number(parsed.confidenceThreshold);
+    const savedRtsp =
+      typeof parsed.rtspUrl === "string" ? normalizeRtspInput(parsed.rtspUrl) : "";
     return {
-      rtspUrl: typeof parsed.rtspUrl === "string" ? parsed.rtspUrl : "",
+      rtspUrl: savedRtsp || DEFAULT_PREFS.rtspUrl,
       confidenceThreshold:
         Number.isFinite(confidence) && confidence >= 0.01 && confidence <= 1
           ? confidence
@@ -63,13 +69,38 @@ function savePreviewPrefs(projectId: string, modelId: string, prefs: PreviewPref
   }
 }
 
+/** 清理粘贴带来的不可见字符、全角标点，避免校验误判 */
+function normalizeRtspInput(value: string): string {
+  return value
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/：/g, ":")
+    .replace(/／/g, "/")
+    .replace(/＠/g, "@")
+    .trim();
+}
+
 function validRtspUrl(value: string): boolean {
+  const raw = normalizeRtspInput(value);
+  if (!raw) return false;
+  // 密码含 @ # 等时 new URL 易失败，先用宽松正则识别 rtsp 结构
+  if (/^rtsps?:\/\/\S+$/i.test(raw)) {
+    const withoutScheme = raw.replace(/^rtsps?:\/\//i, "");
+    const hostPart = withoutScheme.includes("@")
+      ? withoutScheme.slice(withoutScheme.lastIndexOf("@") + 1)
+      : withoutScheme;
+    const host = hostPart.split("/")[0]?.split(":")[0]?.trim();
+    return Boolean(host);
+  }
   try {
-    const parsed = new URL(value.trim());
+    const parsed = new URL(raw);
     return (parsed.protocol === "rtsp:" || parsed.protocol === "rtsps:") && Boolean(parsed.hostname);
   } catch {
     return false;
   }
+}
+
+function validConfidence(value: number): boolean {
+  return Number.isFinite(value) && value >= 0.01 && value <= 1;
 }
 
 function metricValue(value: number | null, suffix = ""): string {
@@ -81,7 +112,7 @@ export function ModelRealtimePreview({
   modelId,
   categories,
 }: Props) {
-  const [rtspUrl, setRtspUrl] = useState("");
+  const [rtspUrl, setRtspUrl] = useState(DEFAULT_PREFS.rtspUrl);
   const [confidenceThreshold, setConfidenceThreshold] = useState(DEFAULT_PREFS.confidenceThreshold);
   const [prefsReady, setPrefsReady] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -94,14 +125,23 @@ export function ModelRealtimePreview({
   const sessionRef = useRef<string | null>(null);
   const savedRtspRef = useRef("");
 
+  const rtspOk = validRtspUrl(rtspUrl);
+  const confidenceOk = validConfidence(confidenceThreshold);
   const canStart = prefsReady
-    && validRtspUrl(rtspUrl)
-    && Number.isFinite(confidenceThreshold)
-    && confidenceThreshold >= 0.01
-    && confidenceThreshold <= 1
+    && rtspOk
+    && confidenceOk
     && !creating
     && !stopping
     && !sessionId;
+  const startBlockReason = !prefsReady
+    ? ""
+    : !normalizeRtspInput(rtspUrl)
+      ? "请填写 RTSP 地址后再开始"
+      : !rtspOk
+        ? "地址需以 rtsp:// 或 rtsps:// 开头，并包含主机名或 IP"
+        : !confidenceOk
+          ? "置信度需在 0.01～1 之间"
+          : "";
   const status = snapshot?.status ?? (sessionId || creating ? "STARTING" : null);
   const statusCopy = status ? STATUS_COPY[status] : null;
   const classRows = useMemo(
@@ -162,8 +202,9 @@ export function ModelRealtimePreview({
 
   const startPreview = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canStart) return;
-    const requestedUrl = rtspUrl.trim();
+    const requestedUrl = normalizeRtspInput(rtspUrl);
+    if (!prefsReady || !validRtspUrl(requestedUrl) || !confidenceOk || creating || stopping || sessionId) return;
+    if (requestedUrl !== rtspUrl) setRtspUrl(requestedUrl);
     const prefs: PreviewPrefs = {
       rtspUrl: requestedUrl,
       confidenceThreshold,
@@ -239,6 +280,16 @@ export function ModelRealtimePreview({
                   autoCapitalize="none"
                   spellCheck={false}
                   onChange={(event) => setRtspUrl(event.target.value)}
+                  onBlur={() => {
+                    const next = normalizeRtspInput(rtspUrl);
+                    if (next !== rtspUrl) setRtspUrl(next);
+                  }}
+                  onPaste={(event) => {
+                    const text = event.clipboardData.getData("text");
+                    if (!text) return;
+                    event.preventDefault();
+                    setRtspUrl(normalizeRtspInput(text));
+                  }}
                 />
               </label>
               <label className="model-realtime-param-field">
@@ -248,15 +299,24 @@ export function ModelRealtimePreview({
                   min="0.01"
                   max="1"
                   step="0.01"
-                  value={confidenceThreshold}
-                  onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
+                  value={Number.isFinite(confidenceThreshold) ? confidenceThreshold : ""}
+                  onChange={(event) => {
+                    const next = event.target.value === "" ? Number.NaN : Number(event.target.value);
+                    setConfidenceThreshold(next);
+                  }}
+                  onBlur={() => {
+                    if (!validConfidence(confidenceThreshold)) {
+                      setConfidenceThreshold(DEFAULT_PREFS.confidenceThreshold);
+                    }
+                  }}
                 />
               </label>
-              <button type="submit" className={creating ? "is-loading" : undefined} disabled={!canStart}>
+              <button type="submit" className={creating ? "is-loading" : undefined} disabled={!canStart} title={startBlockReason || undefined}>
                 <Icon name={creating ? "refresh" : "play"} size={16} />
                 {creating ? "正在创建…" : "开始实时预览"}
               </button>
             </div>
+            {startBlockReason ? <p className="model-realtime-form__hint" role="status">{startBlockReason}</p> : null}
           </form>
         ) : (
           <div className="model-realtime-active-bar">

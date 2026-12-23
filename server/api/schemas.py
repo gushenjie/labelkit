@@ -650,3 +650,10 @@ class MaterialFramePageOut(BaseModel):
 class MaterialBatchMutationOut(BaseModel):
     id: str
     archived_at: datetime | None
+
+
+class MaterialBatchDeleteOut(BaseModel):
+    ok: bool = True
+    id: str
+    removed_frames: int
+    removed_videos: int

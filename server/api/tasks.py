@@ -51,19 +51,40 @@ def _resume_source_id(task: Task) -> str | None:
     return None
 
 
+def _task_type_value(task: Task) -> str:
+    return task.task_type.value if hasattr(task.task_type, "value") else str(task.task_type)
+
+
+def _result_published_count(result: object) -> int:
+    """从任务结果读取公开数据已入库张数。"""
+    if not isinstance(result, dict):
+        return 0
+    try:
+        return max(0, int(result.get("published") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _task_out(task: Task, *, latest_resume_task_id: str | None = None) -> TaskOut:
     payload = TaskOut.model_validate(task).model_dump()
+    task_type = _task_type_value(task)
     payload["can_resume"] = can_resume_train_task(
         task.project_id,
         task.id,
         status=task.status.value if hasattr(task.status, "value") else str(task.status),
-        task_type=task.task_type.value if hasattr(task.task_type, "value") else str(task.task_type),
+        task_type=task_type,
         params=task.params if isinstance(task.params, dict) else {},
         retry_of_task_id=task.retry_of_task_id,
     )
     payload["last_activity_at"] = _task_last_activity(task)
     payload["resume_from_task_id"] = _resume_source_id(task)
     payload["latest_resume_task_id"] = latest_resume_task_id
+    # 历史「公开数据发布」任务完成时只写了 result.published，未回填 progress/total。
+    if task_type == TaskType.PUBLIC_IMPORT.value and int(payload.get("total") or 0) <= 0:
+        published = _result_published_count(task.result)
+        if published > 0:
+            payload["progress"] = published
+            payload["total"] = published
     return TaskOut(**payload)
 
 

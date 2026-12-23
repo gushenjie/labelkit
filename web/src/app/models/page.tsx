@@ -6,8 +6,11 @@ import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { UploadModelModal } from "@/components/UploadModelModal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
 import { api, type ModelCatalog, type ModelCatalogItem } from "@/lib/api";
+
+const DEFAULT_MODEL_COVER = "/model-art/default-model-cover.png";
 
 const FALLBACK_CATALOG: ModelCatalog = {
   total: 6,
@@ -40,7 +43,19 @@ function CatalogIcon({ name, compact = false }: { name: string; compact?: boolea
 }
 
 function SelectFilter({ label, value, values, onChange }: { label: string; value: string; values: string[]; onChange: (value: string) => void }) {
-  return <label className="catalog-select"><span>{label}</span><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}><option value="All">全部</option>{values.map((item) => <option key={item}>{item}</option>)}</select><Icon name="chevron-down" size={15} /></label>;
+  return (
+    <Select
+      className="catalog-select"
+      leadingLabel={label}
+      ariaLabel={label}
+      value={value}
+      onValueChange={onChange}
+      options={[
+        { value: "All", label: "全部" },
+        ...values.map((item) => ({ value: item, label: item })),
+      ]}
+    />
+  );
 }
 
 function ModelCardArt({ model }: { model: ModelCatalogItem }) {
@@ -61,7 +76,12 @@ function ModelCardArt({ model }: { model: ModelCatalogItem }) {
           onError={() => setImageFailed(true)}
         />
       ) : (
-        <CatalogIcon name={model.icon} />
+        <img
+          className="model-card__art-image"
+          src={DEFAULT_MODEL_COVER}
+          alt=""
+          aria-hidden="true"
+        />
       )}
     </div>
   );
@@ -104,7 +124,7 @@ function ModelCard({
             className="model-card__deploy"
             href={`/models/trial?projectId=${encodeURIComponent(model.project_id!)}&modelId=${encodeURIComponent(model.model_id!)}&projectName=${encodeURIComponent(model.project_name ?? "")}&modelName=${encodeURIComponent(model.name)}&name=${encodeURIComponent(`${model.project_name ?? model.name} · ${model.name}`)}`}
           >
-            在线测试<Icon name="chevron-right" size={15} />
+            测试
           </Link>
         ) : (
           <span className="model-card__deploy model-card__deploy--disabled" title="内置示例模型暂未配置可推理的模型文件">内置示例</span>

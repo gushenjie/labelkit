@@ -40,7 +40,7 @@ const PROJECT_ROUTE_LABELS: Record<string, string> = {
   materials: "素材准备",
   label: "素材标注",
   review: "标注复核",
-  train: "训练或导出",
+  train: "训练模型",
   settings: "项目设置",
   tasks: "项目任务",
 };
@@ -334,10 +334,8 @@ export function Nav() {
                 <h1>数据管理</h1>
               ) : isTaskCenter ? (
                 <h1>任务中心</h1>
-              ) : isModelCenter ? (
-                <strong>模型中心</strong>
-              ) : isAdminCenter ? (
-                <h1>{breadcrumbLabel}</h1>
+              ) : isModelCenter || isAdminCenter ? (
+                <strong>{isModelCenter ? "模型中心" : breadcrumbLabel}</strong>
               ) : projectId ? (
                 <>
                 <Link href="/">项目管理</Link>
@@ -376,7 +374,7 @@ export function Nav() {
               </button>
             </>
           )}
-          {(isProjectManagement || isDatasetCenter || isTaskCenter || isModelCenter) && (
+          {(isProjectManagement || isDatasetCenter || isModelCenter) && (
             isDatasetCenter ? (
               <button
                 type="button"
@@ -386,11 +384,6 @@ export function Nav() {
                 <Icon name="plus" size={16} />
                 创建数据集
               </button>
-            ) : isTaskCenter ? (
-              <Link href="/?create=1" className="btn-primary app-commandbar__create">
-                <Icon name="plus" size={16} />
-                新建项目
-              </Link>
             ) : isModelCenter ? (
               <button
                 type="button"

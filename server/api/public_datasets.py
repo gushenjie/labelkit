@@ -279,7 +279,8 @@ def fetch_public_dataset(
         task_type=context.task_type,
     )
     task = _enqueue(db, project_id, TaskType.PUBLIC_FETCH, {"import_id": record.id})
-    record = repository.update(record.id, fetch_task_id=task.id)
+    # 任务已交给 Worker 即进入 downloading 态，前端可立刻接上进度弹框，避免 created 空档。
+    record = repository.update(record.id, fetch_task_id=task.id, state="fetching")
     db.commit()
     TaskWorker.start(task.id)
     return _import_out(repository, record)
@@ -467,7 +468,7 @@ def discard_public_dataset(project_id: str, import_id: str, db: Session = Depend
     record = repository.get(project_id, import_id)
     if not record:
         raise HTTPException(404, "Public dataset import not found")
-    if record.state in {"fetching", "publishing", "training"}:
+    if record.state in {"created", "fetching", "publishing", "training"}:
         raise HTTPException(409, "任务运行期间不能放弃公开数据")
     try:
         removed = repository.discard(record)

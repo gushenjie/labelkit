@@ -117,6 +117,82 @@ test("unified material inventory supports details, archive and restore", async (
   await expect(page.locator(".material-ledger__status.status-ready")).toBeVisible();
 });
 
+test("unified material inventory can delete a failed batch", async ({ page }) => {
+  let deleted = false;
+  const now = new Date().toISOString();
+  const project = {
+    id: "project-delete",
+    name: "可删除素材项目",
+    description: "",
+    task_type: "detect",
+    label_prompt: "",
+    review_prompt: "",
+    categories: [{ class_id: 0, name: "bird", description: "", color: "#10a88f", required: true }],
+    frame_count: 0,
+    video_count: 0,
+    disk_usage_mb: 0,
+    has_custom_cover: false,
+    created_by: "tester",
+    created_at: now,
+    updated_at: now,
+  };
+  const batch = {
+    id: "batch-failed",
+    project_id: project.id,
+    origin: "public_dataset",
+    title: "nest",
+    status: "failed",
+    frame_count: 0,
+    usable_frame_count: 0,
+    pending_frame_count: 0,
+    frame_status_counts: {},
+    preview_frame_ids: [],
+    metadata: { public_import_id: "import-failed" },
+    archived_at: null,
+    created_at: now,
+    updated_at: now,
+    next_action: "retry",
+  };
+
+  await page.addInitScript(() => localStorage.setItem("labelkit.auth.token", "test-token"));
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/material-batches/batch-failed") && route.request().method() === "DELETE") {
+      deleted = true;
+      return route.fulfill({ json: { ok: true, id: "batch-failed", removed_frames: 0, removed_videos: 0 } });
+    }
+    if (url.pathname.endsWith("/material-batches")) {
+      return route.fulfill({
+        json: {
+          summary: {
+            active_batch_count: deleted ? 0 : 1,
+            archived_batch_count: 0,
+            usable_frame_count: 0,
+            pending_batch_count: deleted ? 0 : 1,
+            intake_blocking_batch_count: deleted ? 0 : 1,
+            review_batch_count: 0,
+            review_sample_count: 0,
+            first_review_import_id: null,
+            counts_by_origin: deleted ? {} : { public_dataset: 1 },
+          },
+          items: deleted ? [] : [batch],
+        },
+      });
+    }
+    if (url.pathname.endsWith("/frames/stats")) return route.fulfill({ json: { total: 0 } });
+    if (url.pathname === `/api/projects/${project.id}`) return route.fulfill({ json: project });
+    return route.fulfill({ json: [] });
+  });
+
+  await page.goto(`/projects/${project.id}/materials`);
+  await expect(page.getByText("nest")).toBeVisible();
+  await page.getByRole("button", { name: "删除 nest" }).click();
+  await expect(page.getByRole("heading", { name: "删除素材批次" })).toBeVisible();
+  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(page.getByText("已删除「nest」")).toBeVisible();
+  await expect(page.getByText("没有符合筛选条件的素材批次")).toBeVisible();
+});
+
 test("mixed sources explain pre-label and public review as separate next steps", async ({ page }) => {
   const now = new Date().toISOString();
   const projectId = "mixed-project";

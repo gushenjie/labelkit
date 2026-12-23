@@ -143,6 +143,8 @@ export function MaterialInventoryPage() {
   const [framePageLoading, setFramePageLoading] = useState(false);
   const [framePageError, setFramePageError] = useState<string | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<UploadFeedback | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [frameRefreshKey, setFrameRefreshKey] = useState(0);
   const highlight = searchParams.get("highlight");
 
   useEffect(() => () => {
@@ -159,6 +161,21 @@ export function MaterialInventoryPage() {
     setFrameStats(stats);
     if (selected) {
       setSelected(nextInventory.items.find((item) => item.id === selected.id) ?? null);
+    }
+  };
+
+  const refreshBatches = async () => {
+    if (!id || refreshing) return;
+    setRefreshing(true);
+    try {
+      await refresh();
+      setFrameRefreshKey((value) => value + 1);
+      requestProjectStatsRefresh(id);
+      toast({ type: "success", message: "批次状态已更新" });
+    } catch (error) {
+      toast({ type: "error", message: `刷新失败：${error}` });
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -215,7 +232,7 @@ export function MaterialInventoryPage() {
         frameLoadInFlight.current = false;
         setFramePageLoading(false);
       });
-  }, [id, selected?.id, toast]);
+  }, [id, selected?.id, toast, frameRefreshKey]);
 
   const loadNextFramePage = useCallback(async () => {
     if (!id || !selected || !framePage || frameLoadInFlight.current) return;
@@ -284,7 +301,7 @@ export function MaterialInventoryPage() {
       return { label: `完成公开数据抽检`, href: `/projects/${id}/review?filter=sample&publicImport=${firstReviewImportId}` };
     }
     if (reviewFrames > 0) return { label: "进入复核", href: `/projects/${id}/review` };
-    return { label: "训练或导出", href: `/projects/${id}/train` };
+    return { label: "训练模型", href: `/projects/${id}/train` };
   }, [firstReviewImportId, id, intakeBlockingBatches, publicReviewBatches, reviewFrames, totalFrames, unlabeledFrames]);
 
   const showParallelWork = intakeBlockingBatches === 0 && (unlabeledFrames > 0 || publicReviewBatches > 0);
@@ -333,6 +350,42 @@ export function MaterialInventoryPage() {
       requestProjectStatsRefresh(id);
     } catch (error) {
       toast({ type: "error", message: `${ACTION_LABELS[action] ?? "操作"}失败：${error}` });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteBatch = async (batch: MaterialBatch) => {
+    if (!id) return;
+    const frameLabel = batch.frame_count.toLocaleString("zh-CN");
+    const message = batch.origin === "video"
+      ? batch.frame_count > 0
+        ? `确定删除「${batch.title}」？将同时删除视频文件及已提取的 ${frameLabel} 张素材，不可恢复。`
+        : `确定删除「${batch.title}」？将同时删除视频文件，不可恢复。`
+      : batch.frame_count > 0
+        ? `确定删除「${batch.title}」？将同时删除 ${frameLabel} 张素材文件，不可恢复。`
+        : `确定删除「${batch.title}」？删除后不可恢复。`;
+    const accepted = await confirm({
+      title: "删除素材批次",
+      message,
+      confirmLabel: "删除",
+      danger: true,
+    });
+    if (!accepted) return;
+    setBusyId(batch.id);
+    try {
+      const result = await api.deleteMaterialBatch(id, batch.id);
+      if (selected?.id === batch.id) setSelected(null);
+      toast({
+        type: "success",
+        message: result.removed_frames > 0
+          ? `已删除「${batch.title}」，并清理 ${result.removed_frames.toLocaleString("zh-CN")} 张素材`
+          : `已删除「${batch.title}」`,
+      });
+      await refresh();
+      requestProjectStatsRefresh(id);
+    } catch (error) {
+      toast({ type: "error", message: `删除失败：${error}` });
     } finally {
       setBusyId(null);
     }
@@ -448,6 +501,16 @@ export function MaterialInventoryPage() {
             <input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} />
             显示归档
           </label>
+          <button
+            type="button"
+            className={`material-ledger__refresh${refreshing ? " is-refreshing" : ""}`}
+            disabled={refreshing}
+            onClick={() => void refreshBatches()}
+            aria-label="刷新批次状态"
+          >
+            <Icon name="refresh" size={15} />
+            {refreshing ? "刷新中…" : "刷新"}
+          </button>
           <div className="material-ledger__add">
             <button className="btn btn-primary" onClick={() => setAddOpen((value) => !value)} disabled={busyId === "upload"}>
               {busyId === "upload" ? <span className="material-upload__button-spinner" aria-hidden="true" /> : <Icon name="plus" size={15} />}
@@ -577,6 +640,16 @@ export function MaterialInventoryPage() {
                     {busyId === batch.id ? "处理中…" : ACTION_LABELS[batch.next_action] ?? "处理"}
                   </button>
                 ) : <span className="material-ledger__muted">等待任务完成</span>}
+                <button
+                  type="button"
+                  className="material-ledger__delete"
+                  disabled={busyId === batch.id}
+                  title="删除素材批次"
+                  aria-label={`删除 ${batch.title}`}
+                  onClick={(event) => { event.stopPropagation(); void deleteBatch(batch); }}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
               </div>
             </article>
           ))}
@@ -644,6 +717,17 @@ export function MaterialInventoryPage() {
                 <p className="material-drawer__load-state is-complete">已加载全部 {framePage.total.toLocaleString("zh-CN")} 张素材</p>
               )}
             </div>
+            <footer className="material-drawer__footer">
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={busyId === selected.id}
+                onClick={() => void deleteBatch(selected)}
+              >
+                <Icon name="trash" size={14} />
+                {busyId === selected.id ? "删除中…" : "删除此批次"}
+              </button>
+            </footer>
           </aside>
         </div>
       )}

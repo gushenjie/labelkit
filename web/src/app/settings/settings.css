@@ -1,30 +1,43 @@
 /* Global settings · Spatial Teal Professional Workspace */
 
 .app-shell:has(.settings-page--spatial) {
+  --lk-shell-header: 96px;
   background:
     radial-gradient(circle at 56% -10%, rgb(207 244 236 / 74%), transparent 34rem),
     linear-gradient(180deg, #edf9f6 0%, #f7fbfa 34%, #f9fbfb 100%);
 }
 
 .app-shell:has(.settings-page--spatial) .app-commandbar {
-  border-bottom-color: rgb(7 95 90 / 8%);
-  background: rgb(255 255 255 / 70%);
-  box-shadow: 0 8px 30px rgb(7 95 90 / 4%);
+  position: relative;
+  height: 96px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgb(255 255 255 / 96%);
+  padding-top: 34px;
+  padding-bottom: 4px;
+  box-shadow: none;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
 
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs {
+  gap: 6px;
+}
+
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs__trail strong,
 .app-shell:has(.settings-page--spatial) .app-breadcrumbs__trail h1 {
+  max-width: none;
   margin: 0;
-  color: #17343a;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -.35px;
-  line-height: 28px;
+  color: #0b172d;
+  font-size: 23px;
+  font-weight: 740;
+  letter-spacing: -.7px;
+  line-height: 1.2;
 }
 
 .app-shell:has(.settings-page--spatial) .app-breadcrumbs p {
-  color: #60777a;
+  color: #3b5576;
   font-size: 12px;
   line-height: 18px;
 }
@@ -32,8 +45,9 @@
 .app-main:has(.settings-page--spatial) {
   width: 100%;
   max-width: none;
+  min-height: calc(100vh - 96px);
   margin: 0;
-  padding: 24px 25px 34px 28px;
+  padding: 15px var(--lk-workspace-pad-right, 25px) 34px var(--lk-workspace-pad-x, 28px);
 }
 
 .settings-page--spatial {

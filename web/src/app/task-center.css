@@ -29,7 +29,6 @@ body:has(.task-center-page) {
 .app-shell:has(.task-center-page) .app-commandbar__left { transform: translateY(13px); }
 .app-shell:has(.task-center-page) .app-commandbar__actions { transform: translateY(7px); }
 .app-shell:has(.task-center-page) .app-commandbar__actions .icon-button { width: 36px; height: 36px; color: #183146; }
-.app-shell:has(.task-center-page) .app-commandbar__create { height: 46px; min-height: 46px; border-radius: 7px; padding: 0 19px; box-shadow: 0 6px 12px rgb(4 122 110 / 23%); font-size: 14px; }
 
 .app-main:has(.task-center-page) {
   display: flex;
@@ -90,10 +89,10 @@ body:has(.task-center-page) {
 }
 .task-search {
   display: flex;
-  width: 360px;
-  min-width: 260px;
+  width: 300px;
+  min-width: 220px;
   height: 44px;
-  flex: 0 0 360px;
+  flex: 0 0 300px;
   align-items: center;
   gap: 12px;
   border: 1px solid #d4e0e4;
@@ -106,12 +105,12 @@ body:has(.task-center-page) {
 .task-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #122941; font-size: 12px; }
 .task-search input::placeholder { color: #728397; }
 .task-filter {
-  width: 146px;
-  flex: 0 0 146px;
+  width: 136px;
+  flex: 0 0 136px;
   --select-height: 44px;
   --select-radius: 7px;
 }
-.task-filter--primary { width: 146px; }
+.task-filter--primary { width: 136px; }
 .task-filter--mobile-only { display: none; }
 .task-more-wrap { position: relative; width: 119px; flex: 0 0 119px; }
 .task-more { display: inline-flex; width: 100%; height: 44px; align-items: center; justify-content: center; gap: 9px; border: 1px solid #d4e0e4; border-radius: 7px; background: white; color: #496076; cursor: pointer; font-size: 12px; white-space: nowrap; }
@@ -410,9 +409,9 @@ body:has(.task-center-page) {
 
 @media (max-width: 1450px) {
   .task-center-page { --task-progress-inset: 14px; }
-  .task-search { width: 300px; flex-basis: 300px; min-width: 220px; }
+  .task-search { width: 240px; flex-basis: 240px; min-width: 180px; }
   .task-filter,
-  .task-filter--primary { width: 140px; flex-basis: 140px; }
+  .task-filter--primary { width: 128px; flex-basis: 128px; }
   .task-more-wrap { width: 104px; flex-basis: 104px; }
   .task-list-head,
   .task-card { grid-template-columns: 82px minmax(180px, 1fr) minmax(96px, 0.6fr) minmax(108px, 0.58fr) minmax(118px, 0.65fr) minmax(136px, 0.8fr) minmax(88px, 0.42fr) minmax(160px, 0.65fr); }
@@ -422,11 +421,11 @@ body:has(.task-center-page) {
 
 @media (max-width: 1180px) {
   .app-shell:has(.task-center-page) { --lk-shell-sidebar: 76px; }
-  .task-center-page { min-width: 940px; }
-  .task-search { width: 260px; flex-basis: 260px; min-width: 200px; }
+  .task-center-page { min-width: 980px; }
+  .task-search { width: 200px; flex-basis: 200px; min-width: 160px; }
   .task-filter,
-  .task-filter--primary { width: 132px; flex-basis: 132px; }
-  .task-more-wrap { width: 100px; flex-basis: 100px; }
+  .task-filter--primary { width: 120px; flex-basis: 120px; }
+  .task-more-wrap { width: 96px; flex-basis: 96px; }
 }
 @media (max-width: 760px) {
   html:has(.task-center-page),
@@ -438,7 +437,6 @@ body:has(.task-center-page) {
   .app-shell:has(.task-center-page) .app-commandbar__mobile-brand { display: none; }
   .app-shell:has(.task-center-page) .app-breadcrumbs { border-left: 0; padding-left: 0; }
   .app-shell:has(.task-center-page) .app-breadcrumbs__trail h1 { min-width: max-content; font-size: 20px; white-space: nowrap; }
-  .app-shell:has(.task-center-page) .app-commandbar__create { height: 40px; min-height: 40px; padding-inline: 13px; }
   .app-main:has(.task-center-page) { height: auto; max-height: none; min-height: calc(100vh - 72px); overflow: visible; padding: 14px 16px 24px; }
   .task-center-page { min-width: 0; height: auto; gap: 12px; overflow: visible; }
   .task-metrics { height: auto; min-height: 0; flex-basis: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -508,7 +506,6 @@ body:has(.task-center-page) {
 @media (max-width: 430px) {
   .app-shell:has(.task-center-page) .app-commandbar { padding-inline: 10px; }
   .app-shell:has(.task-center-page) .app-commandbar__left { gap: 8px; }
-  .app-shell:has(.task-center-page) .app-commandbar__create { padding-inline: 11px; font-size: 12px; }
   .task-metrics article { min-height: 98px; padding-inline: 9px; }
   .task-metric__icon { width: 38px; height: 38px; flex-basis: 38px; }
   .task-metrics article > div { gap: 1px; }

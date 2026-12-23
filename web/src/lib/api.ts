@@ -783,6 +783,11 @@ export const api = {
       `/api/projects/${projectId}/material-batches/${batchId}/restore`,
       { method: "POST" },
     ),
+  deleteMaterialBatch: (projectId: string, batchId: string) =>
+    request<{ ok: boolean; id: string; removed_frames: number; removed_videos: number }>(
+      `/api/projects/${projectId}/material-batches/${batchId}`,
+      { method: "DELETE" },
+    ),
   frameImageUrl: (
     projectId: string,
     frameId: string,

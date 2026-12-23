@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -10,7 +11,10 @@ from pathlib import Path
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from server.core.paths import cache_dir, label_path_for_frame, public_imports_dir
+from server.core.visualize import clear_frame_preview_cache
 from server.db.models import (
+    DatasetVersionMaterialBatch,
     Frame,
     FrameStatus,
     MaterialBatch,
@@ -69,6 +73,14 @@ class MaterialBatchDTO:
     created_at: datetime
     updated_at: datetime
     next_action: str | None
+
+
+@dataclass(frozen=True)
+class MaterialBatchDeleteDTO:
+    id: str
+    title: str
+    removed_frames: int
+    removed_videos: int
 
 
 @dataclass(frozen=True)
@@ -495,3 +507,69 @@ class MaterialRepository:
         batch.archived_at = None
         self._db.flush()
         return batch
+
+    def delete(self, project_id: str, batch_id: str, *, lease_task_id: str | None = None) -> MaterialBatchDeleteDTO:
+        lease = self._db.get(ProjectExecutionLease, project_id)
+        if lease and lease.task_id != lease_task_id:
+            raise RuntimeError("项目存在运行中任务，请等待任务结束后再删除")
+        batch = self.get(project_id, batch_id)
+        if not batch:
+            raise RuntimeError("素材批次不存在")
+        version_linked = (
+            self._db.query(DatasetVersionMaterialBatch.dataset_version_id)
+            .filter(DatasetVersionMaterialBatch.material_batch_id == batch_id)
+            .first()
+        )
+        if version_linked:
+            raise RuntimeError("该素材已纳入数据版本，不能删除。可先归档以移出当前训练池，已固化版本不受影响")
+
+        frames = self._db.query(Frame).filter(Frame.material_batch_id == batch_id).all()
+        videos = self._db.query(Video).filter(Video.material_batch_id == batch_id).all()
+        imports = (
+            self._db.query(PublicDatasetImport)
+            .filter(PublicDatasetImport.material_batch_id == batch_id)
+            .all()
+        )
+        for frame in frames:
+            self._delete_frame_files(project_id, frame)
+            self._db.delete(frame)
+        for video in videos:
+            Path(video.filepath).unlink(missing_ok=True)
+            Path(video.filepath).with_suffix(".cover.jpg").unlink(missing_ok=True)
+            self._db.delete(video)
+        if imports:
+            imports_root = public_imports_dir(project_id).resolve()
+            for import_record in imports:
+                self._delete_public_import_staging(imports_root, import_record.staging_path)
+                self._db.delete(import_record)
+        title = batch.title
+        self._db.delete(batch)
+        self._db.flush()
+        return MaterialBatchDeleteDTO(
+            id=batch_id,
+            title=title,
+            removed_frames=len(frames),
+            removed_videos=len(videos),
+        )
+
+    @staticmethod
+    def _delete_frame_files(project_id: str, frame: Frame) -> None:
+        Path(frame.filepath).unlink(missing_ok=True)
+        label_path_for_frame(project_id, frame).unlink(missing_ok=True)
+        project_cache = cache_dir(project_id)
+        clear_frame_preview_cache(project_cache / "preview", frame.id)
+        for candidate in (
+            project_cache / "previews" / f"{frame.id}.jpg",
+            project_cache / "review_images" / f"{frame.id}.jpg",
+        ):
+            candidate.unlink(missing_ok=True)
+
+    @staticmethod
+    def _delete_public_import_staging(imports_root: Path, staging_path: str) -> None:
+        if not staging_path:
+            return
+        root = Path(staging_path).resolve().parent
+        if root == imports_root or imports_root not in root.parents:
+            return
+        if root.exists():
+            shutil.rmtree(root, ignore_errors=True)

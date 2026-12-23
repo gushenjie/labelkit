@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from server.api.deps import get_optional_actor
 from server.api.schemas import (
+    MaterialBatchDeleteOut,
     MaterialBatchMutationOut,
     MaterialBatchOut,
     MaterialFrameItemOut,
@@ -162,3 +163,44 @@ def restore_material_batch(
         summary=f"恢复素材批次：{batch.title}",
     )
     return MaterialBatchMutationOut(id=batch.id, archived_at=batch.archived_at)
+
+
+@router.delete("/{batch_id}", response_model=MaterialBatchDeleteOut)
+def delete_material_batch(
+    project_id: str,
+    batch_id: str,
+    db: Session = Depends(get_db),
+    actor: str = Depends(get_optional_actor),
+):
+    repository = MaterialRepository(db)
+    if not repository.get(project_id, batch_id):
+        raise HTTPException(404, "素材批次不存在")
+    try:
+        lease = ProjectExecutionLease(project_id=project_id, task_id=f"material-delete-{uuid.uuid4()}")
+        db.add(lease)
+        db.flush()
+        deleted = repository.delete(project_id, batch_id, lease_task_id=lease.task_id)
+        db.commit()
+        db.delete(lease)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "项目存在运行中任务，请等待任务结束后再删除") from None
+    except RuntimeError as error:
+        db.rollback()
+        raise HTTPException(409, str(error)) from error
+    record_audit(
+        db,
+        actor=actor,
+        action="material.batch.delete",
+        resource_type="material_batch",
+        resource_id=deleted.id,
+        project_id=project_id,
+        summary=f"删除素材批次：{deleted.title}",
+        metadata={"removed_frames": deleted.removed_frames, "removed_videos": deleted.removed_videos},
+    )
+    return MaterialBatchDeleteOut(
+        id=deleted.id,
+        removed_frames=deleted.removed_frames,
+        removed_videos=deleted.removed_videos,
+    )

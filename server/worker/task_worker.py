@@ -561,6 +561,10 @@ class TaskWorker:
         if not record:
             raise RuntimeError(f"Public dataset import not found: {import_id}")
         try:
+            expected = int((record.quality_report or {}).get("image_count") or 0)
+            if expected > 0:
+                task.total = expected
+                db.commit()
             record, frame_ids = publish_import(
                 repository,
                 import_id,
@@ -568,6 +572,9 @@ class TaskWorker:
                 warnings_confirmed=bool(record.workflow_metadata.get("warnings_confirmed")),
                 cancelled=lambda: cls._cancelled(db, task.id),
             )
+            published = len(frame_ids)
+            task.progress = published
+            task.total = published
             db.commit()
             finalize_published_import(record)
             if record.state == "needs_label" and record.workflow_metadata.get("auto_label"):
@@ -585,10 +592,12 @@ class TaskWorker:
                 )
                 record = prepare_review_after_labeling(repository, import_id)
                 db.commit()
+            task.progress = published
+            task.total = published
             task.result = {
                 **dict(task.result or {}),
                 "import_id": import_id,
-                "published": len(frame_ids),
+                "published": published,
                 "state": record.state,
                 "review_samples": len(record.review_frame_ids),
             }

@@ -18,7 +18,7 @@ describe("project workflow stage", () => {
     expect(computeCurrentWorkflowStep({ total: 20, unlabeled: 0, llm_labeled: 20 })).toBe("review");
   });
 
-  it("moves to training or export after review is complete", () => {
+  it("moves to training after review is complete", () => {
     const stats = { total: 20, unlabeled: 0, human_ok: 20 };
     expect(computeCurrentWorkflowStep(stats)).toBe("train");
     expect(computeStepBadges(stats).find((step) => step.slug === "review")?.done).toBe(true);

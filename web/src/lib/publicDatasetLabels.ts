@@ -1,6 +1,6 @@
 /** 公开数据导入流程状态（面向国内用户的展示文案） */
 export const PUBLIC_IMPORT_STATE_ZH: Record<string, string> = {
-  created: "已创建",
+  created: "准备下载",
   fetching: "下载分析中",
   fetched: "待确认导入",
   fetch_failed: "下载失败",

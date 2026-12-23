@@ -22,7 +22,9 @@ const ACTION_LABEL: Record<string, string> = {
   "task.retry": "重试任务",
   "dataset.create": "创建数据集版本",
   "model.upload": "上传模型",
-  "model.delete": "删除模型",
+  "material.batch.archive": "归档素材批次",
+  "material.batch.restore": "恢复素材批次",
+  "material.batch.delete": "删除素材批次",
 };
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];

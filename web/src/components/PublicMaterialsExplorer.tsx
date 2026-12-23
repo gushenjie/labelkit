@@ -74,7 +74,7 @@ function publicImportCardStatus(state: string): string | null {
   return null;
 }
 
-const PUBLIC_DIALOG_STATES = ["fetching", "fetched", "publishing", "needs_label"] as const;
+const PUBLIC_DIALOG_STATES = ["created", "fetching", "fetched", "publishing", "needs_label"] as const;
 const PUBLIC_REVIEW_STATES = ["review", "review_expanded", "full_review_required"] as const;
 
 function isPublicDialogState(state: string): boolean {
@@ -248,7 +248,7 @@ function PublicImportInventory({
 
 function upsertPublicImport(list: PublicDatasetImport[], next: PublicDatasetImport): PublicDatasetImport[] {
   const index = list.findIndex((item) => item.id === next.id);
-  if (index < 0) return [...list, next];
+  if (index < 0) return [next, ...list];
   return list.map((item) => (item.id === next.id ? next : item));
 }
 
@@ -416,7 +416,7 @@ function PublicDatasetImportDialog({
     ? Math.min(100, Math.round((downloadedBytes / expectedBytes) * 100))
     : null;
   const downloadFinished = hasByteProgress && downloadedBytes >= expectedBytes;
-  const subtitle = publicImport.state === "fetching"
+  const subtitle = publicImport.state === "fetching" || publicImport.state === "created"
     ? downloadFinished
       ? "下载完成，分析中…"
       : "下载中…"
@@ -465,7 +465,7 @@ function PublicDatasetImportDialog({
         </header>
 
         <div className="materials-public-import-dialog__body lk-scrollbar">
-          {publicImport.state === "fetching" && (
+          {(publicImport.state === "fetching" || publicImport.state === "created") && (
             <div className="materials-public-import-dialog__loading">
               <PublicImportWaitVisual analyzing={downloadFinished} />
               <strong>{downloadFinished ? "正在分析" : "正在下载"}</strong>
@@ -623,20 +623,14 @@ function PublicDatasetImportDialog({
             </section>
           )}
 
-          {["publishing", "needs_label"].includes(publicImport.state) && (
+          {publicImport.state === "publishing" && <PublicImportPublishingPanel />}
+
+          {publicImport.state === "needs_label" && (
             <div className="materials-public-import__status">
               <Icon name="sparkles" size={16} className="text-[#10A88F]" />
               <div className="materials-public-import__status-copy">
-                <strong>
-                  {publicImport.state === "needs_label"
-                    ? "已写入项目，可继续补标"
-                    : "正在写入图片与标注"}
-                </strong>
-                <span>
-                  {publicImport.state === "needs_label"
-                    ? "无标注图片可在「素材标注」中选择 AI 或人工处理，有标注图片可去做抽样复核。"
-                    : "请稍候，完成后可在左侧查看该数据集，并进入抽样复核。"}
-                </span>
+                <strong>已写入项目，可继续补标</strong>
+                <span>无标注图片可在「素材标注」中选择 AI 或人工处理，有标注图片可去做抽样复核。</span>
               </div>
             </div>
           )}
@@ -689,6 +683,53 @@ function PublicImportWaitVisual({ analyzing = false }: { analyzing?: boolean }) 
         <i />
         <i />
       </span>
+    </div>
+  );
+}
+
+const PUBLISH_PHASES = ["正在校验图片与标注", "正在写入项目素材库", "正在整理导入结果"] as const;
+
+function PublicImportPublishingPanel() {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [phaseIndex, setPhaseIndex] = useState(0);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const tickTimer = window.setInterval(() => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 1000);
+    const phaseTimer = window.setInterval(() => {
+      setPhaseIndex((previous) => (previous + 1) % PUBLISH_PHASES.length);
+    }, 2800);
+    return () => {
+      window.clearInterval(tickTimer);
+      window.clearInterval(phaseTimer);
+    };
+  }, []);
+
+  const elapsedLabel =
+    elapsedSec < 60
+      ? `已等待 ${elapsedSec} 秒`
+      : `已等待 ${Math.floor(elapsedSec / 60)} 分 ${String(elapsedSec % 60).padStart(2, "0")} 秒`;
+
+  return (
+    <div
+      className="materials-public-import-dialog__loading materials-public-import-dialog__loading--publishing"
+      role="status"
+      aria-live="polite"
+    >
+      <PublicImportWaitVisual analyzing />
+      <strong>正在写入图片与标注</strong>
+      <p key={phaseIndex} className="materials-public-import-dialog__phase">
+        {PUBLISH_PHASES[phaseIndex]}
+      </p>
+      <div
+        className="materials-public-import-dialog__progress-bar materials-public-import-dialog__progress-bar--indeterminate"
+        aria-hidden="true"
+      >
+        <div className="materials-public-import-dialog__progress-fill is-indeterminate" />
+      </div>
+      <span>{elapsedLabel} · 完成后可在左侧查看，并进入抽样复核</span>
     </div>
   );
 }
@@ -1126,7 +1167,11 @@ export default function PublicMaterialsExplorer() {
   }, [id, publicImports, router, toast]);
 
   useEffect(() => {
-    if (!id || !dialogImport || dialogImport.state !== "fetching" || !dialogImport.fetch_task_id) {
+    if (!id || !dialogImport || !dialogImport.fetch_task_id) {
+      setFetchTaskProgress(null);
+      return;
+    }
+    if (dialogImport.state !== "fetching" && dialogImport.state !== "created") {
       setFetchTaskProgress(null);
       return;
     }
@@ -1353,12 +1398,11 @@ export default function PublicMaterialsExplorer() {
     setPublicBusy(true);
     try {
       const created = await api.fetchPublicDataset(id, candidate);
+      // 先写入列表；若已是 fetching/created，下载弹框会立刻顶替准备中弹框，中间不留白。
       setPublicImports((previous) => upsertPublicImport(previous, created));
       setShowDiscoveryPlan(true);
       setMappingInitializedFor(null);
       setClassMapping({});
-      setFetchBootstrap(null);
-      toast({ type: "info", message: "已开始下载固定版本并执行安全检查" });
     } catch (error) {
       setFetchBootstrap({
         title: candidate.title,
@@ -1418,7 +1462,7 @@ export default function PublicMaterialsExplorer() {
   const canDiscardPublicImport = Boolean(
     dialogImport
     && !dialogImport.dataset_version_id
-    && !["fetching", "publishing", "training"].includes(dialogImport.state),
+    && !["created", "fetching", "publishing", "training"].includes(dialogImport.state),
   );
   const canPublishPublicImport = Boolean(
     dialogImport?.state === "fetched"

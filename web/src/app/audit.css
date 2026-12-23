@@ -1,50 +1,24 @@
 /* Template 2 · Spatial Teal Professional Workspace */
 .app-shell:has(.audit-page) {
-  --lk-shell-header: 78px;
+  --lk-shell-header: 96px;
   background:
     radial-gradient(circle at 68% -10%, rgb(207 244 236 / 72%), transparent 36%),
     radial-gradient(circle at 12% 76%, rgb(16 168 143 / 8%), transparent 28%),
     linear-gradient(145deg, #f3fbf9 0%, #f8fcfb 48%, #ffffff 100%);
 }
 
-.app-shell:has(.audit-page) .app-commandbar {
-  align-self: start;
-  width: auto;
-  height: 56px;
-  margin: 12px 0 0;
-  border: 1px solid rgb(255 255 255 / 88%);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 72%);
-  box-shadow: 0 10px 30px rgb(7 95 90 / 7%);
-  backdrop-filter: blur(18px);
-  padding: 0 25px 0 28px;
-}
-
-.app-shell:has(.audit-page) .app-breadcrumbs__trail h1 {
-  margin: 0;
-  color: #17343a;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -.35px;
-  line-height: 28px;
-}
-
-.app-shell:has(.audit-page) .app-breadcrumbs p {
-  color: #60777a;
-  font-size: 12px;
-  line-height: 18px;
-}
-
 .app-shell:has(.audit-page) .app-main {
+  width: 100%;
   max-width: none;
-  min-height: calc(100vh - 78px);
-  padding: 18px 25px 28px 28px;
+  margin: 0;
+  min-height: calc(100vh - 96px);
+  padding: 15px var(--lk-workspace-pad-right, 25px) 28px var(--lk-workspace-pad-x, 28px);
 }
 
 .audit-page {
   width: 100%;
-  max-width: 1720px;
-  margin-inline: auto;
+  max-width: none;
+  margin: 0;
   color: #334f54;
 }
 
@@ -507,8 +481,8 @@
 }
 
 @media (max-width: 640px) {
-  .app-shell:has(.audit-page) { --lk-shell-header: 70px; }
-  .app-shell:has(.audit-page) .app-commandbar { height: 54px; margin: 8px 10px 0; border-radius: 14px; padding-inline: 12px; }
+  .app-shell:has(.audit-page) { --lk-shell-header: 82px; }
+  .app-shell:has(.audit-page) .app-commandbar { height: 82px; margin: 0; border-radius: 0; padding: 14px 16px; }
   .app-shell:has(.audit-page) .app-main { padding: 12px 10px 20px; }
   .audit-overview { border-radius: 18px; }
   .audit-overview__identity { padding: 18px; }

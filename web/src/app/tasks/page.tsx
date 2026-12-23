@@ -220,7 +220,6 @@ export default function GlobalTasksPage() {
   const rangeStart = filtered.length ? (safePage - 1) * pageSize + 1 : 0;
   const rangeEnd = Math.min(safePage * pageSize, filtered.length);
   const summary = dashboard?.summary;
-  const activeFilterCount = [assignee].filter((value) => value !== "all").length;
   const resetFilters = () => {
     setQuery("");
     setTaskType("all");
@@ -284,15 +283,16 @@ export default function GlobalTasksPage() {
         <Filter className="task-filter--primary" label="类型" ariaLabel="按类型筛选" value={taskType} onChange={setTaskType} options={[["all", "全部"], ...typeOptions]} />
         <Filter className="task-filter--primary" label="状态" ariaLabel="按状态筛选" value={status} onChange={setStatus} options={[["all", "全部"], ["running", "进行中"], ["completed", "已完成"], ["failed", "失败"], ["pending", "未开始"], ["interrupted", "已中断"], ["cancelled", "已取消"]]} />
         <Filter className="task-filter--primary" label="项目" ariaLabel="按项目筛选" value={project} onChange={setProject} options={[["all", "全部"], ...projectOptions]} />
+        <Filter className="task-filter--primary" label="执行者" ariaLabel="按执行者筛选" value={assignee} onChange={setAssignee} options={[["all", "全部"], ...assigneeOptions.map((name) => [name, name] as [string, string])]} />
         <div className="task-more-wrap">
-          <button type="button" className={showMore ? "task-more task-more--active" : "task-more"} aria-expanded={showMore} onClick={() => setShowMore((value) => !value)}><Icon name="sliders" size={18} />筛选{activeFilterCount > 0 && <b>{activeFilterCount}</b>}</button>
+          <button type="button" className={showMore ? "task-more task-more--active" : "task-more"} aria-expanded={showMore} onClick={() => setShowMore((value) => !value)}><Icon name="sliders" size={18} />筛选</button>
           {showMore && (
             <div className="task-more-panel" role="dialog" aria-label="更多筛选">
               <div className="task-more-panel__fields">
                 <Filter className="task-filter--mobile-only" label="类型" ariaLabel="按类型筛选" value={taskType} onChange={setTaskType} options={[["all", "全部"], ...typeOptions]} />
                 <Filter className="task-filter--mobile-only" label="状态" ariaLabel="按状态筛选" value={status} onChange={setStatus} options={[["all", "全部"], ["running", "进行中"], ["completed", "已完成"], ["failed", "失败"], ["pending", "未开始"], ["interrupted", "已中断"], ["cancelled", "已取消"]]} />
                 <Filter className="task-filter--mobile-only" label="项目" ariaLabel="按项目筛选" value={project} onChange={setProject} options={[["all", "全部"], ...projectOptions]} />
-                <Filter label="执行者" ariaLabel="按执行者筛选" value={assignee} onChange={setAssignee} options={[["all", "全部"], ...assigneeOptions.map((name) => [name, name] as [string, string])]} />
+                <Filter className="task-filter--mobile-only" label="执行者" ariaLabel="按执行者筛选" value={assignee} onChange={setAssignee} options={[["all", "全部"], ...assigneeOptions.map((name) => [name, name] as [string, string])]} />
               </div>
               <footer><span>当前显示 {filtered.length} 条任务</span><button type="button" onClick={resetFilters}>重置全部筛选</button></footer>
             </div>

@@ -137,6 +137,14 @@ body {
   backdrop-filter: none;
 }
 
+/* 管理页内容区与顶栏同列同宽，避免 max-width 居中导致标题与卡片错位 */
+.app-shell:has(.team-page) .app-main,
+.app-shell:has(.audit-page) .app-main,
+.app-main:has(.settings-page--spatial) {
+  max-width: none;
+  margin: 0;
+}
+
 /*
  * 一级菜单页内容边距统一对齐「数据管理」基线
  * （工作空间 + 管理：团队成员 / 审计日志 / 全局设置）
@@ -161,6 +169,68 @@ body {
 .app-shell:has(.team-page) .app-commandbar,
 .app-shell:has(.audit-page) .app-commandbar,
 .app-shell:has(.settings-page--spatial) .app-commandbar {
+  padding-right: var(--lk-workspace-pad-right);
+  padding-left: var(--lk-workspace-pad-x);
+}
+
+/* 管理页顶栏与模型中心对齐：大标题 + 副文案 */
+.app-shell:has(.team-page),
+.app-shell:has(.audit-page),
+.app-shell:has(.settings-page--spatial) {
+  --lk-shell-header: 96px;
+}
+
+.app-shell:has(.team-page) .app-commandbar,
+.app-shell:has(.audit-page) .app-commandbar,
+.app-shell:has(.settings-page--spatial) .app-commandbar {
+  position: relative;
+  height: 96px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgb(255 255 255 / 96%);
+  padding-top: 34px;
+  padding-bottom: 4px;
+  box-shadow: none;
+  backdrop-filter: blur(20px);
+}
+
+.app-shell:has(.team-page) .app-breadcrumbs,
+.app-shell:has(.audit-page) .app-breadcrumbs,
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs {
+  gap: 6px;
+}
+
+.app-shell:has(.team-page) .app-breadcrumbs__trail strong,
+.app-shell:has(.team-page) .app-breadcrumbs__trail h1,
+.app-shell:has(.audit-page) .app-breadcrumbs__trail strong,
+.app-shell:has(.audit-page) .app-breadcrumbs__trail h1,
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs__trail strong,
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs__trail h1 {
+  max-width: none;
+  margin: 0;
+  color: #0b172d;
+  font-size: 23px;
+  font-weight: 740;
+  letter-spacing: -.7px;
+  line-height: 1.2;
+}
+
+.app-shell:has(.team-page) .app-breadcrumbs p,
+.app-shell:has(.audit-page) .app-breadcrumbs p,
+.app-shell:has(.settings-page--spatial) .app-breadcrumbs p {
+  color: #3b5576;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.app-shell:has(.team-page) .app-main,
+.app-shell:has(.audit-page) .app-main,
+.app-main:has(.settings-page--spatial) {
+  max-width: none;
+  margin: 0;
+  min-height: calc(100vh - 96px);
+  padding-top: 15px;
   padding-right: var(--lk-workspace-pad-right);
   padding-left: var(--lk-workspace-pad-x);
 }

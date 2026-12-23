@@ -19,6 +19,7 @@ from server.db.models import (
     Annotation,
     Base,
     Category,
+    DatasetVersion,
     DatasetVersionMaterialBatch,
     Frame,
     FrameStatus,
@@ -244,3 +245,132 @@ def test_archive_and_restore_share_project_execution_lease():
     db.commit()
     with pytest.raises(RuntimeError, match="运行中任务"):
         repository.restore(project.id, batch.id)
+
+
+def _patch_delete_paths(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        "server.repositories.material_repository.cache_dir",
+        lambda _project_id: tmp_path / "cache",
+    )
+    monkeypatch.setattr(
+        "server.repositories.material_repository.label_path_for_frame",
+        lambda _project_id, frame: tmp_path / "labels" / f"{Path(frame.filepath).stem}.txt",
+    )
+    monkeypatch.setattr(
+        "server.repositories.material_repository.public_imports_dir",
+        lambda _project_id: tmp_path / "imports",
+    )
+
+
+def test_delete_removes_batch_frames_and_files(tmp_path, monkeypatch):
+    db = _session()
+    project = Project(id="project", name="P")
+    batch = MaterialBatch(project_id=project.id, origin=MaterialOrigin.IMAGE_UPLOAD, title="可删除批次")
+    db.add_all([project, batch])
+    db.flush()
+    image = tmp_path / "shot.jpg"
+    _write_image(image, 40)
+    label = tmp_path / "labels" / "shot.txt"
+    label.parent.mkdir()
+    label.write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+    preview = tmp_path / "cache" / "preview" / "frame-1_raw_e320.jpg"
+    preview.parent.mkdir(parents=True)
+    preview.write_bytes(b"preview")
+    db.add(
+        Frame(
+            id="frame-1",
+            project_id=project.id,
+            material_batch_id=batch.id,
+            filename=image.name,
+            filepath=str(image),
+            source_group_id="upload",
+            status=FrameStatus.NEEDS_HUMAN,
+        )
+    )
+    db.commit()
+    _patch_delete_paths(monkeypatch, tmp_path)
+
+    result = MaterialRepository(db).delete(project.id, batch.id)
+    db.commit()
+
+    assert result.removed_frames == 1
+    assert result.removed_videos == 0
+    assert db.get(MaterialBatch, batch.id) is None
+    assert db.query(Frame).count() == 0
+    assert not image.exists()
+    assert not label.exists()
+    assert not preview.exists()
+
+
+def test_delete_public_import_clears_staging_and_import_row(tmp_path, monkeypatch):
+    db = _session()
+    project = Project(id="project", name="P")
+    batch = MaterialBatch(project_id=project.id, origin=MaterialOrigin.PUBLIC_DATASET, title="Bird Nest")
+    db.add_all([project, batch])
+    db.flush()
+    staging = tmp_path / "imports" / "imp-1" / "staging"
+    staging.mkdir(parents=True)
+    (staging / "payload.bin").write_bytes(b"dataset")
+    db.add(
+        PublicDatasetImport(
+            id="imp-1",
+            project_id=project.id,
+            material_batch_id=batch.id,
+            provider="roboflow",
+            source_ref="owner/nest",
+            title="Bird Nest",
+            license_name="CC0",
+            license_fingerprint="fp",
+            state="fetch_failed",
+            staging_path=str(staging),
+        )
+    )
+    db.commit()
+    _patch_delete_paths(monkeypatch, tmp_path)
+
+    MaterialRepository(db).delete(project.id, batch.id)
+    db.commit()
+
+    assert db.get(MaterialBatch, batch.id) is None
+    assert db.query(PublicDatasetImport).count() == 0
+    assert not (tmp_path / "imports" / "imp-1").exists()
+
+
+def test_delete_blocked_when_dataset_version_linked():
+    db = _session()
+    project = Project(id="project", name="P")
+    batch = MaterialBatch(project_id=project.id, origin=MaterialOrigin.IMAGE_UPLOAD, title="已入版本")
+    version = DatasetVersion(
+        id="version-1",
+        project_id=project.id,
+        version=1,
+        checksum="abc",
+        snapshot_path="/tmp/snapshot",
+    )
+    db.add_all([project, batch, version])
+    db.flush()
+    db.add(
+        DatasetVersionMaterialBatch(
+            dataset_version_id=version.id,
+            material_batch_id=batch.id,
+            origin=batch.origin.value,
+            title=batch.title,
+            frame_count=1,
+        )
+    )
+    db.commit()
+
+    with pytest.raises(RuntimeError, match="数据版本"):
+        MaterialRepository(db).delete(project.id, batch.id)
+    assert db.get(MaterialBatch, batch.id) is not None
+
+
+def test_delete_blocked_by_running_lease():
+    db = _session()
+    project = Project(id="project", name="P")
+    batch = MaterialBatch(project_id=project.id, origin=MaterialOrigin.LEGACY, title="历史素材")
+    db.add_all([project, batch, ProjectExecutionLease(project_id=project.id, task_id="running-task")])
+    db.commit()
+
+    with pytest.raises(RuntimeError, match="运行中任务"):
+        MaterialRepository(db).delete(project.id, batch.id)

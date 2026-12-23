@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useState } from "react";
 import { api, DatasetVersionSummary, ModelVersion, Project, Task } from "@/lib/api";
 import { countConfirmed } from "@/lib/status";
 import {
@@ -23,8 +22,6 @@ import { Icon } from "@/components/Icon";
 import { ResumeTrainDialog, type ResumeTrainParams } from "@/components/ResumeTrainDialog";
 import { TrainLogPanel } from "@/components/TrainLogPanel";
 import { formatTrainLog } from "@/lib/train-log";
-
-const EXPORT_DIR_KEY = "labelkit-export-dir";
 
 const DETECT_OFFICIAL_MODELS = [
   { value: "yolov8n.pt", label: "YOLOv8n（最快 / 精度较低）" },
@@ -53,10 +50,6 @@ function modelOriginLabel(origin: string): string {
   return "训练产物";
 }
 
-function safeDirName(name: string): string {
-  return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "dataset";
-}
-
 const TRAIN_STATUS_ZH: Record<string, string> = {
   pending: "排队中",
   running: "进行中",
@@ -69,7 +62,6 @@ export default function TrainPage() {
   const { id } = useParams<{ id: string }>();
   const confirm = useConfirm();
   const { toast } = useToast();
-  const [mounted, setMounted] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [models, setModels] = useState<ModelVersion[]>([]);
   const [baseCandidates, setBaseCandidates] = useState<
@@ -107,29 +99,12 @@ export default function TrainPage() {
   const [starting, setStarting] = useState(false);
   const [resuming, setResuming] = useState(false);
   const [resumeTargetId, setResumeTargetId] = useState<string | null>(null);
-  const [exportDir, setExportDir] = useState("");
   const [valRatio, setValRatio] = useState(20);
-  const [exportError, setExportError] = useState("");
-  const [picking, setPicking] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportRunning, setExportRunning] = useState(false);
-  const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [exportDone, setExportDone] = useState<{
-    path: string;
-    train: number;
-    val: number;
-  } | null>(null);
   const [monitorTask, setMonitorTask] = useState<Task | null>(null);
   const [stopping, setStopping] = useState(false);
-  const prevExportRunning = useRef(false);
-
-  const openExportDir = async (path: string) => {
-    try {
-      await api.openPath(path);
-    } catch (e) {
-      setExportError(String(e));
-    }
-  };
+  const [materialBlockers, setMaterialBlockers] = useState<
+    Array<{ id: string; title: string; status: string; next_action: string | null }>
+  >([]);
 
   const refresh = () => {
     if (!id) return;
@@ -141,21 +116,25 @@ export default function TrainPage() {
     api.getDatasetCatalog({ projectId: id, limit: 200 }).then((catalog) => setDatasetVersions(catalog.items));
     api.listTasks(id).then((t) => {
       setTasks(t.filter((x) => x.task_type === "train"));
-      setExportRunning(t.some((x) => x.task_type === "export" && x.status === "running"));
     });
     api.frameStats(id).then(setStats);
+    api.listMaterialBatches(id).then((inventory) => {
+      setMaterialBlockers(
+        inventory.items
+          .filter((item) => item.status !== "ready" && item.status !== "archived")
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            status: item.status,
+            next_action: item.next_action,
+          })),
+      );
+    }).catch(() => setMaterialBlockers([]));
   };
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    const saved = localStorage.getItem(EXPORT_DIR_KEY);
-    if (saved) setExportDir(saved);
     const requestedVersion = new URLSearchParams(window.location.search).get("datasetVersion");
     if (requestedVersion) setDatasetVersionId(requestedVersion);
-    if (window.location.hash === "#dataset-export") setExportModalOpen(true);
     refresh();
   }, [id]);
 
@@ -169,13 +148,11 @@ export default function TrainPage() {
 
   useEffect(() => {
     if (!id) return;
-    const live =
-      exportRunning ||
-      tasks.some((t) => t.status === "running" || t.status === "pending");
+    const live = tasks.some((t) => t.status === "running" || t.status === "pending");
     if (!live) return;
     const timer = window.setInterval(refresh, 2500);
     return () => window.clearInterval(timer);
-  }, [id, exportRunning, tasks]);
+  }, [id, tasks]);
 
   useEffect(() => {
     if (!id) return;
@@ -203,47 +180,16 @@ export default function TrainPage() {
     };
   }, [id, project?.task_type]);
 
-  useEffect(() => {
-    if (!exportModalOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !exporting && !exportRunning) setExportModalOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [exportModalOpen, exporting, exportRunning]);
-
-  useEffect(() => {
-    if (!id) return;
-    if (prevExportRunning.current && !exportRunning) {
-      api.listTasks(id).then((t) => {
-        const lastExport = t
-          .filter((x) => x.task_type === "export")
-          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-        if (lastExport?.status === "completed" && lastExport.result?.path) {
-          const path = String(lastExport.result.path);
-          const s = (lastExport.result.stats ?? {}) as { train?: number; val?: number };
-          setExportDone({
-            path,
-            train: s.train ?? 0,
-            val: s.val ?? 0,
-          });
-          openExportDir(path);
-        } else if (lastExport?.status === "failed") {
-          setExportError(lastExport.error || "导出失败");
-          setExportModalOpen(true);
-        }
-      });
-    }
-    prevExportRunning.current = exportRunning;
-  }, [exportRunning, id]);
-
   const startTrain = async () => {
     if (!id) return;
+    if (!datasetVersionId && materialBlockers.length > 0) {
+      const names = materialBlockers.slice(0, 3).map((item) => item.title).join("、");
+      toast({
+        type: "error",
+        message: `仍有素材批次未准备完成：${names}${materialBlockers.some((item) => item.next_action === "review") ? "。请先完成抽样复核" : ""}`,
+      });
+      return;
+    }
     setStarting(true);
     try {
       await api.createTask(id, "train", {
@@ -263,8 +209,11 @@ export default function TrainPage() {
         val_ratio: valRatio / 100,
         ...(datasetVersionId ? { dataset_version_id: datasetVersionId } : {}),
       });
+      toast({ type: "success", message: "训练任务已启动" });
       refresh();
       requestProjectStatsRefresh(id);
+    } catch (error) {
+      toast({ type: "error", message: error instanceof Error ? error.message : `启动训练失败：${error}` });
     } finally {
       setStarting(false);
     }
@@ -334,62 +283,6 @@ export default function TrainPage() {
     }
   };
 
-  const pickExportDir = async () => {
-    setPicking(true);
-    setExportError("");
-    try {
-      const { path } = await api.pickFolder();
-      const base = path.replace(/\/$/, "");
-      const sub = project ? `${safeDirName(project.name)}-dataset` : "dataset-export";
-      const full = `${base}/${sub}`;
-      setExportDir(full);
-      localStorage.setItem(EXPORT_DIR_KEY, full);
-    } catch (e) {
-      const msg = String(e);
-      if (!msg.includes("未选择")) setExportError(msg);
-    } finally {
-      setPicking(false);
-    }
-  };
-
-  const startExport = async () => {
-    if (!id) return;
-    const dir = exportDir.trim();
-    if (!dir) {
-      setExportError("请先选择或填写导出目录");
-      return;
-    }
-    if (
-      !(await confirm({
-        title: "确认导出",
-        message: `将导出 YOLO 数据集到：\n${dir}\n\n若该目录已有文件将被覆盖。是否继续？`,
-        confirmLabel: "开始导出",
-      }))
-    ) {
-      return;
-    }
-    setExporting(true);
-    setExportError("");
-    setExportDone(null);
-    try {
-      await api.createTask(id, "export", {
-        output_dir: dir,
-        overwrite: true,
-        val_ratio: valRatio / 100,
-        ...(datasetVersionId ? { dataset_version_id: datasetVersionId } : {}),
-      });
-      localStorage.setItem(EXPORT_DIR_KEY, dir);
-      setExportModalOpen(false);
-      refresh();
-      requestProjectStatsRefresh(id);
-      toast({ type: "info", message: "导出任务已启动，可在任务中心查看进度" });
-    } catch (e) {
-      setExportError(String(e));
-    } finally {
-      setExporting(false);
-    }
-  };
-
   const trainable =
     (stats.auto_ok ?? 0) +
     (stats.auto_fixed ?? 0) +
@@ -437,8 +330,15 @@ export default function TrainPage() {
   const valCount = selectedDataset?.val_count ?? (trainable > 1 ? Math.max(1, Math.min(trainable - 1, Math.round(trainable * (valRatio / 100)))) : 0);
   const trainCount = selectedDataset?.train_count ?? (trainable - valCount);
   const availableCount = selectedDataset?.sample_count ?? trainable;
+  const poolBlocked = !selectedDataset && materialBlockers.length > 0;
+  const trainReadyLabel = activeTrain
+    ? "训练运行中"
+    : poolBlocked
+      ? "素材批次未就绪"
+      : availableCount > 0
+        ? "训练已就绪"
+        : "等待确认数据";
   const trainCopy = WORKFLOW_STEPS.find((step) => step.slug === "train")!;
-  const exportDisabled = availableCount === 0 || exporting || exportRunning || !exportDir.trim();
 
   const stopTrain = async () => {
     if (!id || stopping) return;
@@ -489,7 +389,7 @@ export default function TrainPage() {
   return (
     <div className="train-page train-page--fit">
       <ProjectPageHeader
-        title="训练或导出"
+        title="训练模型"
         description={trainCopy.pageDescription}
         eyebrow="Model production"
         action={
@@ -541,7 +441,7 @@ export default function TrainPage() {
         <div className="train-summary__state">
           <i aria-hidden="true" />
           <div>
-            <strong>{activeTrain ? "训练运行中" : availableCount > 0 ? "训练已就绪" : "等待确认数据"}</strong>
+            <strong>{trainReadyLabel}</strong>
             <small>{activeTrain ? `${activeTrain.progress}/${activeTrain.total}` : baseModelLabel.split("（")[0]}</small>
           </div>
         </div>
@@ -568,6 +468,34 @@ export default function TrainPage() {
               <span className="text-subtle">（其中人工确认 {confirmedCount} 张）</span>
             )}
           </p>
+          {poolBlocked && (
+            <div className="train-material-blockers" role="alert">
+              <strong>有 {materialBlockers.length} 个素材批次未完成，暂不能用「当前已确认数据」开训</strong>
+              <ul>
+                {materialBlockers.map((item) => (
+                  <li key={item.id}>
+                    {item.title}
+                    {item.next_action === "review"
+                      ? " · 待抽样复核"
+                      : item.next_action === "extract"
+                        ? " · 待抽帧"
+                        : item.next_action === "retry"
+                          ? " · 需重试"
+                          : item.next_action === "continue_import"
+                            ? " · 导入未完成"
+                            : ` · ${item.status}`}
+                  </li>
+                ))}
+              </ul>
+              <div className="train-material-blockers__actions">
+                <Link href={`/projects/${id}/materials`}>去素材总账处理</Link>
+                {materialBlockers.some((item) => item.next_action === "review") && (
+                  <Link href={`/projects/${id}/review`}>去抽样复核</Link>
+                )}
+              </div>
+              <p>也可改选上方已有数据集版本，跳过当前素材池校验。</p>
+            </div>
+          )}
           {availableCount > 0 ? (
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <div className="w-32">
@@ -744,7 +672,7 @@ export default function TrainPage() {
           <div className="train-control-panel__actions">
             <button
               className="btn-primary"
-              disabled={availableCount === 0 || starting || resuming || !!activeTrain || !baseModel}
+              disabled={availableCount === 0 || starting || resuming || !!activeTrain || !baseModel || poolBlocked}
               onClick={startTrain}
             >
               <Icon name="play" size={15} />
@@ -768,28 +696,7 @@ export default function TrainPage() {
                 {stopping ? "停止中…" : "停止训练"}
               </button>
             )}
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={availableCount === 0 || exportRunning}
-              onClick={() => {
-                setExportError("");
-                setExportModalOpen(true);
-              }}
-            >
-              <Icon name="archive" size={15} />
-              {exportRunning ? "导出进行中…" : "导出数据集"}
-            </button>
           </div>
-
-          {exportDone && !exportModalOpen && (
-            <div className="operations-alert operations-alert--success">
-              最近导出 · 训练 {exportDone.train} 张 / 验证 {exportDone.val} 张
-              <button type="button" className="ml-3 text-brand-600 hover:underline" onClick={() => openExportDir(exportDone.path)}>
-                打开文件夹
-              </button>
-            </div>
-          )}
           </PanelSection>
             </Panel>
 
@@ -866,76 +773,6 @@ export default function TrainPage() {
             </aside>
           </div>
         </div>
-
-      {mounted && exportModalOpen && createPortal(
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !exporting && !exportRunning) {
-              setExportModalOpen(false);
-            }
-          }}
-        >
-          <div
-            className="materials-public-import-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="export-dataset-dialog-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <header className="materials-public-import-dialog__head">
-              <div>
-                <h2 id="export-dataset-dialog-title">导出数据集</h2>
-                <p>
-                  导出为标准 YOLO 目录（images/train、images/val、labels、dataset.yaml）
-                  · 当前划分：训练 {trainCount} 张 / 验证 {valCount} 张
-                </p>
-              </div>
-              <button
-                type="button"
-                className="modal-close-button"
-                aria-label="关闭"
-                disabled={exporting || exportRunning}
-                onClick={() => setExportModalOpen(false)}
-              >
-                <Icon name="x" size={18} />
-              </button>
-            </header>
-            <div className="materials-public-import-dialog__body lk-scrollbar space-y-3">
-              <div className="flex flex-wrap gap-2">
-                <input
-                  className="input min-w-0 flex-1 font-mono text-body-sm"
-                  placeholder="/Users/你的用户名/Desktop/火焰检测-dataset"
-                  value={exportDir}
-                  onChange={(e) => setExportDir(e.target.value)}
-                />
-                <button type="button" className="btn-secondary shrink-0" disabled={picking} onClick={pickExportDir}>
-                  {picking ? "选择中…" : "选择文件夹"}
-                </button>
-              </div>
-              {exportError && <p className="text-body-sm text-danger-600">{exportError}</p>}
-              {exportDone && (
-                <div className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2 text-body-sm text-brand-700">
-                  导出完成 · 训练 {exportDone.train} 张 / 验证 {exportDone.val} 张
-                  <button type="button" className="ml-3 text-brand-600 hover:underline" onClick={() => openExportDir(exportDone.path)}>
-                    打开文件夹
-                  </button>
-                </div>
-              )}
-            </div>
-            <footer className="materials-public-import-dialog__footer">
-              <button type="button" className="btn-secondary" disabled={exporting || exportRunning} onClick={() => setExportModalOpen(false)}>
-                取消
-              </button>
-              <button type="button" className="btn-primary" disabled={exportDisabled} onClick={startExport}>
-                {exportRunning || exporting ? "导出进行中…" : "导出数据集"}
-              </button>
-            </footer>
-          </div>
-        </div>,
-        document.body,
-      )}
 
       <ResumeTrainDialog
         open={Boolean(resumeTarget)}

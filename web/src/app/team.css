@@ -1,29 +1,15 @@
 .app-shell:has(.team-page) .app-main {
   position: relative;
   isolation: isolate;
+  width: 100%;
   max-width: none;
   margin: 0;
-  padding: 20px 25px 28px 28px;
+  padding: 15px var(--lk-workspace-pad-right, 25px) 28px var(--lk-workspace-pad-x, 28px);
   background:
     radial-gradient(circle at 52% -12%, rgb(207 244 236 / 72%), transparent 34rem),
     radial-gradient(circle at 92% 28%, rgb(16 168 143 / 8%), transparent 24rem),
     linear-gradient(180deg, #effaf7 0%, #f8fbfa 42%, #fff 100%);
   overflow: hidden auto;
-}
-
-.app-shell:has(.team-page) .app-breadcrumbs__trail h1 {
-  margin: 0;
-  color: #17343a;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -.35px;
-  line-height: 28px;
-}
-
-.app-shell:has(.team-page) .app-breadcrumbs p {
-  color: #60777a;
-  font-size: 12px;
-  line-height: 18px;
 }
 
 .app-shell:has(.team-page) .app-main::before,

@@ -15,7 +15,16 @@ class MaterialReadinessDTO:
 
 class MaterialReadinessError(RuntimeError):
     def __init__(self, blockers: tuple[MaterialBlockerDTO, ...]):
-        super().__init__("仍有素材批次未准备完成")
+        titles = "、".join(item.title for item in blockers[:3])
+        extra = f" 等 {len(blockers)} 个批次" if len(blockers) > 3 else ""
+        hint = ""
+        if any(item.next_action == "review" for item in blockers):
+            hint = "；请先完成抽样复核"
+        elif any(item.next_action == "extract" for item in blockers):
+            hint = "；请先完成抽帧"
+        elif any(item.next_action in {"continue_import", "retry"} for item in blockers):
+            hint = "；请先处理未完成的导入"
+        super().__init__(f"仍有素材批次未准备完成：{titles}{extra}{hint}" if titles else "仍有素材批次未准备完成")
         self.blockers = blockers
 
 
